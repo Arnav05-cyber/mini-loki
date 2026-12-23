@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -33,6 +34,25 @@ func main() {
 			}
 			panic(err)
 		}
-		fmt.Println(line)
+
+		line = strings.TrimSpace(line)
+		if line == ""{
+			continue
+		}
+
+		ts := strconv.FormatInt(time.Now().UnixNano(), 10)
+		level := "INFO"
+		msg := line
+
+		fields := strings.Fields(line)
+		if len(fields) >= 2{
+			if parsed, err := time.Parse(time.RFC3339Nano, fields[0]); err == nil {
+				ts = strconv.FormatInt(parsed.UnixNano(), 10)
+				level = fields[1]
+				idx := strings.Index(line, fields[1])
+				msg = strings.TrimSpace(line[idx+len(fields[1]):])
+			}
+		}
+		fmt.Printf("TS=%s | LEVEL=%s | MSG=%s\n", ts, level, msg)
 	}
 }
