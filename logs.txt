@@ -3,3 +3,23 @@
 [1798025004497915000] map[app:Folio-backend level:INFO] invoke_agent: Current conversation Turns: 1/10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
 [1798025048189690000] map[app:Folio-backend level:INFO] invoke_agent: Current conversation Turns: 2/10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
 [1798025058907945000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=2 max_turns=10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025374573287700] map[app:Folio-backend level:INFO] R response failed classification=Status code: 500 Internal Server Error latency=194 ms
+[1798025374231457000] map[app:Folio-backend level:INFO] Response cache miss mode="rag"
+[1798025374247305000] map[app:Folio-backend level:INFO] Retrieval cache hit query=what is sampling hits=5
+[1798025376134464000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=1 max_turns=1 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025434250105000] map[app:Folio-backend level:INFO] Response cache miss mode="rag"
+[1798025440806411000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=1 max_turns=1 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025440809334000] map[app:Folio-backend level:INFO] Rewrote follow-up query original=Explain that again rewritten=what is sampling
+[1798025442065813000] map[app:Folio-backend level:INFO] Hybrid retrieval completed query=what is sampling retrieved=5 tuning=qe=true|rr=true|rrf=60.000|mpd=2
+[1798025445647282000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=1 max_turns=1 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025445724904000] map[app:Folio-backend level:INFO] Response cache miss mode="rag"
+[1798025445729640000] map[app:Folio-backend level:INFO] Query rewrite cache hit question=Explain that again rewritten=what is sampling
+[1798025445771742000] map[app:Folio-backend level:INFO] Hybrid retrieval completed query=what is sampling retrieved=6 tuning=qe=true|rr=true|rrf=60.000|mpd=2
+[1798025675421628000] map[app:Folio-backend level:INFO] Response cache miss mode="rag"
+[1798025676861116000] map[app:Folio-backend level:INFO] Hybrid retrieval completed query=what is aliasing retrieved=5 tuning=qe=true|rr=true|rrf=60.000|mpd=2
+[1798025679481559000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=1 max_turns=1 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025679575213000] map[app:Folio-backend level:INFO] Response cache hit mode="rag" input_tokens=2891 output_tokens=397 sources=1
+[1798025679652731000] map[app:Folio-backend level:INFO] Response cache hit mode="rag" input_tokens=2891 output_tokens=397 sources=1
+[1798025694793319000] map[app:Folio-backend level:INFO] Response cache miss mode="rag"
+[1798025694876898000] map[app:Folio-backend level:INFO] Hybrid retrieval completed query=what is aliasing retrieved=5 tuning=qe=true|rr=true|rrf=60.000|mpd=3
+[1798025697870401000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=1 max_turns=1 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"

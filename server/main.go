@@ -16,11 +16,17 @@ type LokiStream struct {
 	Values [][]string `json:"values"`
 }
 
+type StoredLog struct {
+	Ts string `json:"ts"`
+	Labels map[string]string `json:"labels"`
+	Msg string `json:"msg"`
+}
+
 func main(){
 	logChannel := make(chan LokiPushRequest, 100)
 
 	go func() {
-		file, err := os.OpenFile("logs.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		file, err := os.OpenFile("logs.jsonl", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
 			fmt.Println("Failed to open log file", err)
 			return
@@ -34,8 +40,19 @@ func main(){
 					if len(entry) < 2 {
 						continue
 					}
-					line := fmt.Sprintf("[%s] %v %s\n", entry[0], s.Stream, entry[1])
-					file.WriteString(line)
+					record := StoredLog{
+						Ts:     entry[0],
+						Labels: s.Stream,
+						Msg:    entry[1],
+					}
+
+					line, err := json.Marshal(record)
+					if err != nil {
+						fmt.Println("Error in encoding")
+						continue
+					}
+					file.Write(line)
+					file.Write([]byte("\n"))
 				}
 			}
 		}
