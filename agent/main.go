@@ -75,17 +75,31 @@ func main() {
 	batches := make(map[string][][]string)
 	pushURL := "http://localhost:8080/thor/api/v1/push"
 
+	ticker := time.NewTicker(2 * time.Second)
 
+	defer ticker.Stop()
+
+	flush := func() {
+		for level, value := range batches{
+			sendBatch(pushURL, level, value)
+		}
+		batches = make(map[string][][]string)
+	}
 
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			if err == io.EOF {
-				time.Sleep(500 * time.Millisecond)
-				continue
+				select {
+				case <-ticker.C:
+					flush()
+				default:
+					time.Sleep(200 * time.Millisecond)
 			}
-			panic(err)
+			continue;
 		}
+		panic(err)
+	}
 
 		line = strings.TrimSpace(line)
 		if line == ""{
@@ -111,5 +125,7 @@ func main() {
     	sendBatch(pushURL, level, batches[level])
     	delete(batches, level)
 		}
+
+
 	}
 }
