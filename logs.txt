@@ -1,3 +1,5 @@
-INFO server started
-ERROR database timeout
-[1734900576000000000] map[app:folio-backend level:INFO] Persistent response cache enabled
+[1798025002362770000] map[app:Folio-backend level:INFO] Response cache miss mode="agent"
+[1798025004466717000] map[app:Folio-backend level:INFO] Hybrid retrieval completed query=explain the week 12 first 5 slides retrieved=5 tuning=qe=true|rr=true|rrf=60.000|mpd=2
+[1798025004497915000] map[app:Folio-backend level:INFO] invoke_agent: Current conversation Turns: 1/10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025048189690000] map[app:Folio-backend level:INFO] invoke_agent: Current conversation Turns: 2/10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
+[1798025058907945000] map[app:Folio-backend level:INFO] invoke_agent: Agent run finished turn=2 max_turns=10 gen_ai.operation.name="invoke_agent" gen_ai.agent.name="Unnamed Agent"
