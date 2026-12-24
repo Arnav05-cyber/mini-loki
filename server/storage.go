@@ -23,60 +23,128 @@ type SegmentManager struct {
 }
 
 func NewSegmentManager(dir string, maxSize int64) (*SegmentManager, error) {
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		fmt.Println("Error in creating data directory")
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
 
-	segment, segErr := os.OpenFile(filepath.Join(dir, "segment-001.jsonl"),os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if segErr != nil {
-		fmt.Println("Error in opening file")
-		return nil, segErr
-	}
-	
-	name := "segment-001.jsonl"
-
-	info, infoErr := segment.Stat()
-	if infoErr != nil {
-		fmt.Println("Error in getting size")
-		return nil, infoErr
+	num, err := latestSegment(dir)
+	if err != nil {
+		return nil, err
 	}
 
-	return &SegmentManager {
-		dir:         dir,
-		maxSize:     maxSize,
-		currentFile: segment,
-		currentName: name,
-		currentNum:  1,
-		currentSize: info.Size(),
-	}, nil
+	sm := &SegmentManager{
+		dir:     dir,
+		maxSize: maxSize,
+	}
+	if err := sm.open(num); err != nil {
+		return nil, err
+	}
+	return sm, nil
+}
+
+func latestSegment(dir string) (int, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "segment-*.jsonl"))
+	if err != nil {
+		return 0, err
+	}
+	latest := 1
+	for _, p := range paths {
+		var n int
+		if _, err := fmt.Sscanf(filepath.Base(p), "segment-%d.jsonl", &n); err == nil && n > latest {
+			latest = n
+		}
+	}
+	return latest, nil
+}
+
+func (sm *SegmentManager) open(num int) error {
+	name := fmt.Sprintf("segment-%03d.jsonl", num)
+	path := filepath.Join(sm.dir, name)
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return err
+	}
+
+	size, err := truncateToLastNewline(path, info.Size())
+	if err != nil {
+		f.Close()
+		return err
+	}
+
+	sm.currentFile, sm.currentName, sm.currentNum, sm.currentSize = f, name, num, size
+	return nil
+}
+
+func truncateToLastNewline(path string, size int64) (int64, error) {
+	if size == 0 {
+		return 0, nil
+	}
+
+	f, err := os.OpenFile(path, os.O_RDWR, 0644)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+
+	// Check the last byte first — fast path for clean shutdowns
+	var lastByte [1]byte
+	if _, err := f.ReadAt(lastByte[:], size-1); err != nil {
+		return 0, err
+	}
+	if lastByte[0] == '\n' {
+		return size, nil
+	}
+
+	// Scan backwards in 4KB chunks to find the last newline
+	const chunkSize int64 = 4096
+	pos := size
+	buf := make([]byte, chunkSize)
+
+	for pos > 0 {
+		readSize := chunkSize
+		if pos < readSize {
+			readSize = pos
+		}
+		pos -= readSize
+
+		n, err := f.ReadAt(buf[:readSize], pos)
+		if err != nil && n == 0 {
+			return 0, err
+		}
+
+		for i := n - 1; i >= 0; i-- {
+			if buf[i] == '\n' {
+				newSize := pos + int64(i) + 1
+				if err := f.Truncate(newSize); err != nil {
+					return 0, err
+				}
+				return newSize, nil
+			}
+		}
+	}
+
+	// No newline in the whole file — entire file is one torn line
+	if err := f.Truncate(0); err != nil {
+		return 0, err
+	}
+	return 0, nil
 }
 
 func (sm *SegmentManager) rotate() error {
-	
-	err := sm.currentFile.Close()
-	if err != nil {
-		fmt.Println("Error in closing file")
+	old := sm.currentFile
+	if err := old.Sync(); err != nil {
 		return err
 	}
-
-	sm.currentNum++
-
-	name := fmt.Sprintf("segment-%03d.jsonl", sm.currentNum)
-
-	fullPath := filepath.Join(sm.dir, name)
-
-	file, err := os.OpenFile(fullPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
+	if err := sm.open(sm.currentNum + 1); err != nil {
+		return err // old file is still open and usable
 	}
-
-	sm.currentFile = file
-	sm.currentName = name
-	sm.currentSize = 0
-
-	return nil
+	return old.Close()
 }
 
 func (sm *SegmentManager) Write(line []byte) (LogLocation, error) {
@@ -95,18 +163,37 @@ func (sm *SegmentManager) Write(line []byte) (LogLocation, error) {
 	}
 
 	offset := sm.currentSize
-	if _, err := sm.currentFile.Write(line); err != nil {
-    return LogLocation{}, err
+	payload := append(append([]byte(nil), line...), '\n')
+
+	if _, err := sm.currentFile.Write(payload); err != nil {
+		_ = sm.currentFile.Truncate(sm.currentSize)
+		return LogLocation{}, err
 	}
 
-	if _, err := sm.currentFile.Write([]byte("\n")); err != nil {
-    return LogLocation{}, err
-	}
-
-	sm.currentSize += entrySize
+	sm.currentSize += int64(len(payload))
 
 	return LogLocation{
-    Segment: sm.currentName,
-    Offset:  offset,
+		Segment: sm.currentName,
+		Offset:  offset,
 	}, nil
+}
+
+func (sm *SegmentManager) Sync() error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if sm.currentFile == nil {
+		return nil
+	}
+	return sm.currentFile.Sync()
+}
+
+func (sm *SegmentManager) Close() error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if sm.currentFile == nil {
+		return nil
+	}
+	err := sm.currentFile.Close()
+	sm.currentFile = nil
+	return err
 }
