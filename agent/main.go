@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"compress/gzip"
 )
 
 type LokiPushRequest struct {
@@ -47,14 +48,33 @@ func sendBatch(url string, level string, values [][]string){
 		return
 	}
 
-	resp, err := http.Post(url, "application/json", bytes.NewBuffer(encoded))
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	if _, err := gw.Write(encoded); err != nil {
+		fmt.Println("Failed to gzip batch:", err)
+		return
+	}
+	if err := gw.Close(); err != nil {
+		fmt.Println("Failed to close gzip writer:", err)
+		return
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, &buf)
 	if err != nil {
-		fmt.Println("Failed to send batch")
+		fmt.Println("Failed to create request:", err)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Println("Failed to send batch:", err)
 		return
 	}
 
 	defer resp.Body.Close()
-	fmt.Printf("Shipped %d [%s] logs -> HTTP %d\n", len(values), level, resp.StatusCode)
+	fmt.Printf("Shipped %d [%s] logs (%dB -> %dB) -> HTTP %d\n", len(values), level, len(encoded), buf.Len(), resp.StatusCode)
 }
 
 func main() {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"encoding/json"
 	"net/http"
+	"compress/gzip"
 )
 
 type LokiPushRequest struct {
@@ -92,13 +93,27 @@ func main(){
 		defer r.Body.Close()
 
 		var req LokiPushRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid json", http.StatusBadRequest)
-			return
+
+		if r.Header.Get("Content-Encoding") == "gzip" {
+			gz, err := gzip.NewReader(r.Body)
+			if err != nil {
+				http.Error(w, "Invalid gzip body", http.StatusBadRequest)
+				return
+			}
+			defer gz.Close()
+			
+			if err := json.NewDecoder(gz).Decode(&req); err != nil {
+				http.Error(w, "Invalid json", http.StatusBadRequest)
+				return
+			}
+		} else {
+			
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, "Invalid Json", http.StatusBadRequest)
+				return
+			}
 		}
-
-
-
+		
 		select {
 		case logChannel <- req:
 			w.WriteHeader(http.StatusAccepted)
