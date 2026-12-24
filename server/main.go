@@ -69,6 +69,8 @@ func main(){
 		w.Write([]byte("ok"))
 	})
 
+	http.HandleFunc("/thor/api/v1/query_range", handleQueryRange)
+
 	http.HandleFunc("/thor/api/v1/push", func(w http.ResponseWriter, r *http.Request){
 		if r.Method != http.MethodPost {
 			http.Error(w, "Only post is allowed", http.StatusMethodNotAllowed)
