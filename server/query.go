@@ -1,15 +1,16 @@
 package main
 
-import(
-	"net/http"
-	"strings"
+import (
 	"bufio"
 	"encoding/json"
-	"os"
 	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
-func handleQueryRange(w http.ResponseWriter, r *http.Request){
+func handleQueryRange(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "405 method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -18,58 +19,79 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request){
 	level := r.URL.Query().Get("level")
 	q := strings.ToLower(r.URL.Query().Get("q"))
 
-	logs, err := os.Open("logs.jsonl")
-	if err != nil {
-		http.Error(w, "Failed to open log file", http.StatusInternalServerError)
-		return
-	}
-
-	defer logs.Close()
-
 	results := []StoredLog{}
 
-	if(q != ""){
-		offsets := logIndex.Search(q)
-		reader := bufio.NewReader(logs)
-		for _, off := range offsets {
-			if _, err := logs.Seek(off, io.SeekStart); err != nil {
+	if q != "" {
+		
+		locs := logIndex.Search(q)
+		for _, loc := range locs {
+			fullPath := filepath.Join("data", loc.Segment)
+			file, err := os.Open(fullPath)
+			if err != nil {
 				continue
 			}
-			reader.Reset(logs)
 
-			line, err := reader.ReadBytes('\n')
-			if err != nil && err != io.EOF{
+			if _, err := file.Seek(loc.Offset, io.SeekStart); err != nil {
+				file.Close()
 				continue
 			}
+
+			line, err := bufio.NewReader(file).ReadBytes('\n')
+			file.Close()
+			if err != nil && err != io.EOF {
+				continue
+			}
+
 			var entry StoredLog
 			if err := json.Unmarshal(line, &entry); err != nil {
 				continue
 			}
+
 			if level != "" && entry.Labels["level"] != level {
 				continue
 			}
 
 			results = append(results, entry)
 		}
-	}else {
+	} else {
+		
+		entries, err := os.ReadDir("data")
+		if err != nil {
+			if !os.IsNotExist(err) {
+				http.Error(w, "Failed to read data directory", http.StatusInternalServerError)
+				return
+			}
+		} else {
+			for _, dirEntry := range entries {
+				if dirEntry.IsDir() || !strings.HasSuffix(dirEntry.Name(), ".jsonl") {
+					continue
+				}
 
-	scanner := bufio.NewScanner(logs)
+				file, err := os.Open(filepath.Join("data", dirEntry.Name()))
+				if err != nil {
+					continue
+				}
 
-	for scanner.Scan(){
-		var entry StoredLog
+				scanner := bufio.NewScanner(file)
+				for scanner.Scan() {
+					var entry StoredLog
+					if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
+						continue
+					}
 
-		if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
-			continue
+					if level != "" && entry.Labels["level"] != level {
+						continue
+					}
+
+					results = append(results, entry)
+				}
+				file.Close()
+			}
 		}
+	}
 
-		if level != "" && entry.Labels["level"] != level{
-			continue
-		}
-		results = append(results, entry)
-	}
-	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(results); err != nil{
+	if err := json.NewEncoder(w).Encode(results); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
 	}
 }

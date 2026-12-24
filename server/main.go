@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"encoding/json"
 	"net/http"
-	"os"
 )
 
 type LokiPushRequest struct {
@@ -27,24 +26,20 @@ var logIndex = NewInvertedIndex()
 
 
 func main(){
-	if err := logIndex.Rebuild("logs.jsonl"); err != nil {
+	storage, err := NewSegmentManager("data", 1024)
+	if err != nil {
+    fmt.Println("Failed to initialize storage:", err)
+    return
+	}
+
+	if err := logIndex.Rebuild("data"); err != nil {
 		fmt.Println("Failed to rebuild index:", err)
 	}
 
 	logChannel := make(chan LokiPushRequest, 100)
 
 	go func() {
-		file, err := os.OpenFile("logs.jsonl", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err != nil {
-			fmt.Println("Failed to open log file", err)
-			return
-		}
-
-		info, _ := file.Stat()
-		offset := info.Size()
-
-
-		defer file.Close()
+		
 
 		for req := range logChannel{
 			for _, s := range req.Streams {
@@ -63,10 +58,14 @@ func main(){
 						fmt.Println("Error in encoding")
 						continue
 					}
-					file.Write(line)
-					file.Write([]byte("\n"))
-					logIndex.Add(offset, record.Msg)
-					offset += int64(len(line) + 1)
+
+					loc, err := storage.Write(line)
+					if err != nil {
+						fmt.Println("Failed to write log:", err)
+						continue
+					}
+
+					logIndex.Add(loc, record.Msg)
 				}
 			}
 		}

@@ -7,16 +7,17 @@ import(
 	"bufio"
 	"encoding/json"
 	"os"
+	"path/filepath"
 )
 
 type InvertedIndex struct {
 	mu sync.RWMutex
-	words map[string][] int64
+	words map[string][] LogLocation
 }
 
 func NewInvertedIndex() *InvertedIndex {
 	return &InvertedIndex {
-		words: make(map[string][]int64),
+		words: make(map[string][]LogLocation),
 	}
 }
 
@@ -26,9 +27,9 @@ func tokenize(text string) []string {
 	})
 }
 
-func (idx *InvertedIndex) Add(offset int64, msg string){
-	idx.mu.RLock()
-	defer idx.mu.RUnlock()
+func (idx *InvertedIndex) Add(loc LogLocation, msg string){
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
 
 	seen := make(map[string]bool)
 
@@ -37,19 +38,19 @@ func (idx *InvertedIndex) Add(offset int64, msg string){
 			continue
 		}
 		seen[word] = true
-		idx.words[word] = append(idx.words[word], offset)
+		idx.words[word] = append(idx.words[word], loc)
 	}
 }
 
-func (idx *InvertedIndex) Search(word string) []int64 {
+func (idx *InvertedIndex) Search(word string) []LogLocation {
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
 
 	return idx.words[strings.ToLower(word)]
 }
 
-func (idx *InvertedIndex) Rebuild(filename string) error {
-	file, err := os.Open(filename)
+func (idx *InvertedIndex) Rebuild(dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err){
 			return nil
@@ -57,17 +58,40 @@ func (idx *InvertedIndex) Rebuild(filename string) error {
 		return err
 	}
 
-	defer file.Close()
-
-	var offset int64
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan(){
-		lineBytes := scanner.Bytes()
-		var entry StoredLog
-		if err := json.Unmarshal(lineBytes, &entry); err == nil {
-			idx.Add(offset, entry.Msg)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
 		}
-		offset += int64(len(lineBytes) + 1)
+
+		if !strings.HasSuffix(entry.Name(), ".jsonl") {
+			continue
+		}
+
+		fullPath := filepath.Join(dir, entry.Name())
+
+		file, err := os.Open(fullPath)
+		if err != nil {
+			return err
+		}
+
+		var offset int64
+		scanner := bufio.NewScanner(file)
+		for scanner.Scan() {
+			lineBytes := scanner.Bytes()
+			var stored StoredLog
+			if err := json.Unmarshal(lineBytes, &stored); err == nil {
+				idx.Add(LogLocation{
+					Segment: entry.Name(),
+					Offset:  offset,
+				}, stored.Msg)
+			}
+			offset += int64(len(lineBytes) + 1)
+		}
+		file.Close()
+		if err := scanner.Err(); err != nil {
+			return err
+		}
+		
 	}
-	return scanner.Err()
+	return nil
 }
