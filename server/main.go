@@ -22,7 +22,15 @@ type StoredLog struct {
 	Msg string `json:"msg"`
 }
 
+var logIndex = NewInvertedIndex()
+
+
+
 func main(){
+	if err := logIndex.Rebuild("logs.jsonl"); err != nil {
+		fmt.Println("Failed to rebuild index:", err)
+	}
+
 	logChannel := make(chan LokiPushRequest, 100)
 
 	go func() {
@@ -31,6 +39,10 @@ func main(){
 			fmt.Println("Failed to open log file", err)
 			return
 		}
+
+		info, _ := file.Stat()
+		offset := info.Size()
+
 
 		defer file.Close()
 
@@ -53,6 +65,8 @@ func main(){
 					}
 					file.Write(line)
 					file.Write([]byte("\n"))
+					logIndex.Add(offset, record.Msg)
+					offset += int64(len(line) + 1)
 				}
 			}
 		}

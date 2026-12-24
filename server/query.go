@@ -6,6 +6,7 @@ import(
 	"bufio"
 	"encoding/json"
 	"os"
+	"io"
 )
 
 func handleQueryRange(w http.ResponseWriter, r *http.Request){
@@ -27,6 +28,31 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request){
 
 	results := []StoredLog{}
 
+	if(q != ""){
+		offsets := logIndex.Search(q)
+		reader := bufio.NewReader(logs)
+		for _, off := range offsets {
+			if _, err := logs.Seek(off, io.SeekStart); err != nil {
+				continue
+			}
+			reader.Reset(logs)
+
+			line, err := reader.ReadBytes('\n')
+			if err != nil && err != io.EOF{
+				continue
+			}
+			var entry StoredLog
+			if err := json.Unmarshal(line, &entry); err != nil {
+				continue
+			}
+			if level != "" && entry.Labels["level"] != level {
+				continue
+			}
+
+			results = append(results, entry)
+		}
+	}else {
+
 	scanner := bufio.NewScanner(logs)
 
 	for scanner.Scan(){
@@ -39,14 +65,9 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request){
 		if level != "" && entry.Labels["level"] != level{
 			continue
 		}
-
-		if q != "" && !strings.Contains(strings.ToLower(entry.Msg), q) {
-			continue
-		}
-
 		results = append(results, entry)
 	}
-
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(results); err != nil{
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
