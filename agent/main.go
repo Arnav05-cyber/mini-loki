@@ -78,7 +78,7 @@ func sendBatch(url string, level string, values [][]string){
 }
 
 func main() {
-	file, err :=  os.Open(`C:\Users\arnav\AppData\Local\Temp\opencode\folio-backend.out.log`)
+	file, err :=  os.Open(`C:\Users\arnav\AppData\Local\Temp\opencode\folio-server.out.log`)
 	if (err != nil){
 		fmt.Println("Error in opening file")
 		return

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"strconv"
 )
 
 func handleQueryRange(w http.ResponseWriter, r *http.Request) {
@@ -18,6 +19,32 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request) {
 
 	level := r.URL.Query().Get("level")
 	q := strings.ToLower(r.URL.Query().Get("q"))
+
+	startStr := r.URL.Query().Get("start")
+	endStr := r.URL.Query().Get("end")
+
+	var startNs, endNs int64
+var hasStart, hasEnd bool
+
+if startStr != "" {
+    val, err := strconv.ParseInt(startStr, 10, 64)
+    if err != nil {
+        http.Error(w, "Invalid start timestamp", http.StatusBadRequest)
+        return
+    }
+    startNs = val
+    hasStart = true
+}
+
+if endStr != "" {
+    val, err := strconv.ParseInt(endStr, 10, 64)
+    if err != nil {
+        http.Error(w, "Invalid end timestamp", http.StatusBadRequest)
+        return
+    }
+    endNs = val
+    hasEnd = true
+}
 
 	results := []StoredLog{}
 
@@ -50,6 +77,18 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request) {
 			if level != "" && entry.Labels["level"] != level {
 				continue
 			}
+			if hasStart || hasEnd {
+					logTs, err := strconv.ParseInt(entry.Ts, 10, 64)
+					if err != nil {
+							continue
+					}
+					if hasStart && logTs < startNs {
+							continue
+					}
+					if hasEnd && logTs > endNs {
+							continue
+					}
+			}
 
 			results = append(results, entry)
 		}
@@ -81,6 +120,18 @@ func handleQueryRange(w http.ResponseWriter, r *http.Request) {
 
 					if level != "" && entry.Labels["level"] != level {
 						continue
+					}
+					if hasStart || hasEnd {
+						logTs, err := strconv.ParseInt(entry.Ts, 10, 64)
+						if err != nil {
+							continue
+						}
+						if hasStart && logTs < startNs {
+							continue
+						}
+						if hasEnd && logTs > endNs {
+							continue
+						}
 					}
 
 					results = append(results, entry)
